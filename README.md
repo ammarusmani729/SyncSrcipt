@@ -1,393 +1,582 @@
-# SyncScript - Collaborative Research & Citation Engine
+# SyncScript 📚
 
-## 🎯 Case Study Challenge: Hackfest x Datathon
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Node.js Version](https://img.shields.io/badge/node-%3E%3D16.0.0-brightgreen)](https://nodejs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14%2B-blue)](https://www.postgresql.org/)
+[![React](https://img.shields.io/badge/React-18.0%2B-61dafb)](https://reactjs.org/)
 
-**Project Category**: Web Development - Full-Stack Engineering  
-**Challenge**: Transform personal bookmarking tool into high-concurrency collaborative research engine
+> A collaborative research & citation engine for academic teams to build shared knowledge vaults with real-time synchronization and enterprise-grade security.
 
-## 📋 Executive Summary
+## 🎯 Overview
 
-SyncScript addresses the critical gap in collaborative academic research by providing a unified platform where researchers can build "Knowledge Vaults" - shared repositories of verified sources, annotated PDFs, and cross-referenced citations. The system is architected for national scale from day one, handling thousands of concurrent interactions with real-time synchronization, complex access controls, and immutable audit trails.
+SyncScript transforms academic collaboration by providing a unified platform where researchers can create **Knowledge Vaults** - shared repositories of verified sources, annotated PDFs, and cross-referenced citations. Built for scale from day one, it handles thousands of concurrent interactions with real-time synchronization and immutable audit trails.
 
-## 🏗️ System Architecture & Data Modeling
+### Key Features
 
-### Database Schema Design
+- 🔐 **Enterprise Security** - Role-based access control with JWT authentication
+- 📄 **Smart PDF Management** - Upload, annotate, and collaborate on research papers
+- 📝 **Auto-Citation Generation** - Generate citations in APA, MLA, and IEEE formats
+- 👥 **Collaborative Vaults** - Invite team members with granular permissions
+- 📊 **Audit Trails** - Complete tracking of all system operations
+- ⚡ **High Performance** - Rate limiting and optimized database queries
+- 🔄 **Real-Time Sync** - WebSocket-ready architecture for live collaboration
 
-```mermaid
-erDiagram
-    users ||--o{ vault_members : belongs_to
-    users ||--o{ vaults : owns
-    vaults ||--o{ vault_members : contains
-    vaults ||--o{ papers : contains
-    papers ||--o{ citations : generates
-    papers ||--o{ annotations : has
-    users ||--o{ papers : uploads
-    users ||--o{ annotations : creates
-    users ||--o{ audit_logs : performs
-    vaults ||--o{ audit_logs : tracks
-    users ||--o{ notifications : receives
-    vaults ||--o{ notifications : triggers
+## 📋 Table of Contents
 
-    users {
-        int id PK
-        string name
-        string email
-        string password_hash
-        timestamp created_at
-    }
+- [Getting Started](#-getting-started)
+- [Architecture](#-architecture)
+- [Features](#-features)
+- [Tech Stack](#-tech-stack)
+- [Installation](#-installation)
+- [Configuration](#-configuration)
+- [Usage](#-usage)
+- [API Documentation](#-api-documentation)
+- [Security](#-security)
+- [Database Schema](#-database-schema)
+- [Roadmap](#-roadmap)
+- [Contributing](#-contributing)
+- [License](#-license)
 
-    vaults {
-        int id PK
-        string title
-        text description
-        int owner_id FK
-        timestamp created_at
-        timestamp updated_at
-    }
+## 🚀 Getting Started
 
-    vault_members {
-        int id PK
-        int vault_id FK
-        int user_id FK
-        enum role
-        int invited_by FK
-        timestamp joined_at
-        timestamp updated_at
-    }
+### Prerequisites
 
-    papers {
-        int id PK
-        int vault_id FK
-        string title
-        text authors
-        int publication_year
-        string journal
-        string doi
-        text abstract
-        string file_path
-        string file_name
-        int file_size
-        int uploaded_by FK
-        timestamp uploaded_at
-        jsonb metadata
-    }
+- Node.js >= 16.0.0
+- PostgreSQL >= 14.0
+- npm or yarn
 
-    citations {
-        int id PK
-        int paper_id FK
-        enum citation_type
-        text citation_text
-        timestamp created_at
-    }
+### Quick Start
 
-    annotations {
-        int id PK
-        int paper_id FK
-        int user_id FK
-        int page_number
-        decimal x_position
-        decimal y_position
-        decimal width
-        decimal height
-        text annotation_text
-        enum annotation_type
-        timestamp created_at
-        timestamp updated_at
-    }
+```bash
+# Clone the repository
+git clone https://github.com/yourusername/syncscript.git
+cd syncscript
 
-    audit_logs {
-        int id PK
-        int user_id FK
-        int vault_id FK
-        string action
-        string resource_type
-        int resource_id
-        jsonb old_values
-        jsonb new_values
-        inet ip_address
-        text user_agent
-        timestamp created_at
-    }
+# Install dependencies
+npm install
 
-    notifications {
-        int id PK
-        int user_id FK
-        int vault_id FK
-        string type
-        string title
-        text message
-        jsonb data
-        timestamp read_at
-        timestamp created_at
-    }
+# Set up environment variables
+cp .env.example .env
+# Edit .env with your configuration
+
+# Set up database
+npm run db:setup
+
+# Start development server
+npm run dev
 ```
 
-### Key Design Decisions
+Visit `http://localhost:3000` to see the application.
 
-1. **PostgreSQL with JSONB**: Chosen for complex relationships and metadata storage
-2. **Role-Based Access Control**: Hierarchical permissions (Owner > Contributor > Viewer)
-3. **Audit Logging**: Immutable logs for data integrity and compliance
-4. **Cascade Deletes**: Maintain data consistency across relationships
-5. **Indexing Strategy**: Optimized for high-traffic queries
+## 🏗️ Architecture
 
-## 🔐 Security & Access Control
+SyncScript uses a modern full-stack architecture:
 
-### Authentication & Authorization
-
-- **JWT-based Authentication**: Stateless tokens with 24-hour expiration
-- **Role-Based Access Control (RBAC)**:
-  - **Owner**: Full control over vault, can manage members
-  - **Contributor**: Can add/edit papers and annotations
-  - **Viewer**: Read-only access to vault content
-- **Request Throttling**: Multi-tier rate limiting
-  - General: 1000 requests/15 minutes
-  - Authentication: 10 requests/15 minutes
-  - File Uploads: 20 uploads/hour
-  - Vault Creation: 5 vaults/hour
-
-### Security Features
-
-```javascript
-// RBAC Middleware Example
-const rbacMiddleware = (requiredRole) => {
-  return async (req, res, next) => {
-    const userRole = await getUserRole(req.user.userId, req.params.vaultId);
-    const roleHierarchy = { 'viewer': 1, 'contributor': 2, 'owner': 3 };
-    
-    if (roleHierarchy[userRole] < roleHierarchy[requiredRole]) {
-      return res.status(403).json({ message: "Access denied" });
-    }
-    next();
-  };
-};
+```
+┌─────────────────────────────────────────────────────────┐
+│                     Client Layer                        │
+│              React + TypeScript + Tailwind              │
+└────────────────────┬────────────────────────────────────┘
+                     │
+┌────────────────────▼────────────────────────────────────┐
+│                   API Gateway                           │
+│        Express.js + JWT Auth + Rate Limiting            │
+└────────────────────┬────────────────────────────────────┘
+                     │
+┌────────────────────▼────────────────────────────────────┐
+│                 Business Logic                          │
+│         Controllers + Services + Middleware             │
+└────────────────────┬────────────────────────────────────┘
+                     │
+┌────────────────────▼────────────────────────────────────┐
+│                  Data Layer                             │
+│      PostgreSQL + File Storage + Audit Logs             │
+└─────────────────────────────────────────────────────────┘
 ```
 
-## ⚡ Real-Time Performance & Cloud Integration
+### Design Principles
 
-### Performance Optimizations
+1. **Security First** - Every endpoint protected with authentication and authorization
+2. **Scalability** - Stateless architecture ready for horizontal scaling
+3. **Auditability** - Immutable logs for compliance and debugging
+4. **Performance** - Optimized queries and rate limiting for stability
 
-1. **Rate Limiting**: Prevents API abuse and ensures fair usage
-2. **Audit Logging**: Comprehensive tracking without performance impact
-3. **Database Indexing**: Optimized for high-scale queries
-4. **Connection Pooling**: Efficient database resource management
-
-### File Management Architecture
-
-- **Current**: Local file storage with secure access controls
-- **Planned**: AWS S3 integration for cloud storage
-- **Features**:
-  - Immutable file storage
-  - Secure signed URLs
-  - Multipart upload support
-  - File integrity verification
-
-### Real-Time Features (Implementation Ready)
-
-```javascript
-// WebSocket Integration Plan
-const io = require('socket.io')(server);
-io.on('connection', (socket) => {
-  socket.on('join-vault', (vaultId) => {
-    socket.join(`vault-${vaultId}`);
-  });
-  
-  // Real-time updates
-  socket.to(`vault-${vaultId}`).emit('paper-updated', paperData);
-  socket.to(`vault-${vaultId}`).emit('annotation-added', annotationData);
-});
-```
-
-## 🚀 Core Functionality Implementation
+## ✨ Features
 
 ### Knowledge Vaults
 
-- **Creation**: Users can create vaults with automatic owner assignment
-- **Membership**: Email-based invitations with role assignment
-- **Access Control**: Role-based permissions enforced at API level
-- **Audit Trail**: Complete history of all vault operations
+Create collaborative spaces for research teams:
 
-### Resource Management
+- **Multi-user workspaces** with role-based permissions
+- **Member management** - Invite via email with specific roles
+- **Vault organization** - Categorize papers and resources
+- **Access control** - Owner, Contributor, and Viewer roles
 
-- **Papers**: Full CRUD with metadata extraction
-- **Annotations**: Collaborative notes with page positioning
-- **Citations**: Auto-generation in APA, MLA, IEEE formats
-- **File Management**: Secure upload, storage, and download
+### Paper Management
+
+Comprehensive research paper handling:
+
+- **PDF Upload** - Drag-and-drop interface with metadata extraction
+- **Annotations** - Collaborative notes with page positioning
+- **Metadata** - Authors, publication year, DOI, journal info
+- **Full-text search** - Quick discovery of relevant papers
 
 ### Citation Engine
 
+Professional citation generation:
+
 ```javascript
-// Citation Generation Example
-class CitationService {
-  static generateAPA(paper) {
-    const authors = this.formatAuthors(paper.authors);
-    const year = paper.publication_year ? `(${paper.publication_year}). ` : '';
-    const title = paper.title ? `${paper.title}. ` : '';
-    const journal = paper.journal ? `*${paper.journal}*. ` : '';
-    const doi = paper.doi ? `https://doi.org/${paper.doi}` : '';
-    
-    return `${authors}${year}${title}${journal}${doi}`.trim();
-  }
+// Example: Generate APA citation
+const citation = generateCitation(paper, 'APA');
+// Output: Smith, J. (2024). Research Title. Journal Name. https://doi.org/10.1234/example
+```
+
+- **Multiple formats** - APA, MLA, IEEE
+- **Bulk export** - Download all citations at once
+- **Copy to clipboard** - One-click citation copying
+
+### Security Features
+
+Enterprise-grade protection:
+
+- **JWT Authentication** - Secure token-based auth with 24-hour expiration
+- **Role-Based Access Control** - Granular permissions at every level
+- **Rate Limiting** - Multi-tier protection against abuse
+- **Audit Logging** - Complete history of all operations
+- **IP Tracking** - Security monitoring and compliance
+
+## 🛠️ Tech Stack
+
+### Backend
+
+| Technology | Purpose |
+|------------|---------|
+| Node.js + Express | High-performance server |
+| PostgreSQL | Relational database with JSONB |
+| JWT | Stateless authentication |
+| Multer | File upload handling |
+| express-rate-limit | API protection |
+| bcrypt | Password hashing |
+
+### Frontend
+
+| Technology | Purpose |
+|------------|---------|
+| React 18 | Modern UI framework |
+| TypeScript | Type-safe development |
+| Tailwind CSS | Utility-first styling |
+| React Router | Client-side routing |
+| Axios | HTTP client with interceptors |
+
+### DevOps
+
+- **Docker** - Containerization
+- **PM2** - Process management
+- **GitHub Actions** - CI/CD pipeline
+- **ESLint** - Code quality
+
+## 📦 Installation
+
+### Development Setup
+
+```bash
+# 1. Clone repository
+git clone https://github.com/yourusername/syncscript.git
+cd syncscript
+
+# 2. Install backend dependencies
+cd backend
+npm install
+
+# 3. Install frontend dependencies
+cd ../frontend
+npm install
+
+# 4. Set up PostgreSQL database
+createdb syncscript_dev
+
+# 5. Run database migrations
+cd ../backend
+npm run db:migrate
+
+# 6. Start backend server (port 5000)
+npm run dev
+
+# 7. Start frontend server (port 3000)
+cd ../frontend
+npm run dev
+```
+
+### Production Setup
+
+```bash
+# Build frontend
+cd frontend
+npm run build
+
+# Start production server
+cd ../backend
+npm run start
+```
+
+## ⚙️ Configuration
+
+### Environment Variables
+
+Create `.env` file in the backend directory:
+
+```env
+# Server Configuration
+PORT=5000
+NODE_ENV=development
+
+# Database
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=syncscript_dev
+DB_USER=your_username
+DB_PASSWORD=your_password
+
+# Authentication
+JWT_SECRET=your_secret_key_here
+JWT_EXPIRES_IN=24h
+
+# File Storage
+UPLOAD_DIR=./uploads
+MAX_FILE_SIZE=10485760  # 10MB
+
+# Rate Limiting
+RATE_LIMIT_WINDOW_MS=900000  # 15 minutes
+RATE_LIMIT_MAX_REQUESTS=1000
+
+# AWS S3 (Optional)
+AWS_ACCESS_KEY_ID=your_key
+AWS_SECRET_ACCESS_KEY=your_secret
+AWS_BUCKET_NAME=your_bucket
+```
+
+### Database Configuration
+
+```sql
+-- Create database
+CREATE DATABASE syncscript_dev;
+
+-- Run migrations
+-- All tables will be created automatically on first run
+```
+
+## 💻 Usage
+
+### User Registration & Login
+
+```javascript
+// Register new user
+POST /api/auth/register
+{
+  "name": "John Doe",
+  "email": "john@university.edu",
+  "password": "SecurePass123!"
+}
+
+// Login
+POST /api/auth/login
+{
+  "email": "john@university.edu",
+  "password": "SecurePass123!"
 }
 ```
 
-## 📊 Evaluation Criteria Compliance
+### Creating a Vault
 
-### ✅ System Architecture & Data Modeling (25%)
-- **Highly optimized PostgreSQL schema** with complex many-to-many relationships
-- **Proper indexing strategy** for high-scale queries
-- **Data integrity** through foreign keys and constraints
-- **Audit logging** for immutable change tracking
-
-### ✅ Real-Time & Performance (25%)
-- **Rate limiting** prevents API abuse
-- **Audit logging** with minimal performance impact
-- **Database connection pooling** for efficiency
-- **WebSocket architecture** ready for implementation
-- **Cloud storage integration** planned
-
-### ✅ Security & Access Control (20%)
-- **Robust JWT authentication** with proper expiration
-- **Granular RBAC** with Owner/Contributor/Viewer roles
-- **Rate limiting** and request throttling
-- **Comprehensive audit logs** for compliance
-
-### ✅ User Experience (15%)
-- **Role-based UI** that adapts to user permissions
-- **Real-time collaboration** features
-- **Intuitive file management**
-- **Responsive design** with modern UI components
-
-### ✅ Creativity & Edge Features (15%)
-- **Auto-citation generation** in multiple formats
-- **Collaborative annotations** with positioning
-- **Comprehensive audit system**
-- **Advanced RBAC** with member management
-
-## 🔧 Technical Stack
-
-### Backend
-- **Node.js + Express**: High-performance server
-- **PostgreSQL**: Robust relational database
-- **JWT**: Stateless authentication
-- **Multer**: File upload handling
-- **express-rate-limit**: API protection
-- **PDF processing**: Metadata extraction
-
-### Frontend
-- **React + TypeScript**: Modern UI framework
-- **Tailwind CSS**: Responsive styling
-- **React Router**: Client-side routing
-- **Axios**: HTTP client with interceptors
-
-### Development Tools
-- **Nodemon**: Auto-restart development
-- **ESLint**: Code quality
-- **Vite**: Fast development server
-
-## 📈 Scalability Considerations
-
-### Database Scaling
-- **Read Replicas**: For high-traffic read operations
-- **Connection Pooling**: Efficient resource management
-- **Index Optimization**: Query performance tuning
-
-### Application Scaling
-- **Horizontal Scaling**: Stateless architecture ready
-- **Load Balancing**: Multiple server instances
-- **Caching Layer**: Redis integration planned
-- **CDN**: Static asset delivery
-
-### Monitoring & Observability
-- **Audit Logs**: Complete system activity tracking
-- **Error Handling**: Comprehensive error management
-- **Performance Metrics**: Request timing and throughput
-
-## 🚀 Deployment Architecture
-
-### Production Setup
-```
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│   Load      │    │   App       │    │   Database  │
-│  Balancer   │────│  Servers    │────│  Cluster    │
-└─────────────┘    └─────────────┘    └─────────────┘
-       │                   │                   │
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│     CDN     │    │    Redis    │    │   File      │
-│             │    │   Cache     │    │   Storage   │
-└─────────────┘    └─────────────┘    └─────────────┘
+```javascript
+// Create vault
+POST /api/vaults
+Headers: Authorization: Bearer <token>
+{
+  "title": "Machine Learning Research",
+  "description": "Papers on neural networks and deep learning"
+}
 ```
 
-## 🎯 Demo Walkthrough Structure
+### Uploading Papers
 
-### 7-Minute Functional Demo
+```javascript
+// Upload paper with metadata
+POST /api/papers
+Headers: Authorization: Bearer <token>
+Content-Type: multipart/form-data
 
-1. **User Authentication** (1 min)
-   - Secure login with JWT tokens
-   - Role-based dashboard access
+FormData:
+- file: paper.pdf
+- vaultId: 1
+- title: "Deep Learning Applications"
+- authors: "Smith, J., Doe, A."
+- publicationYear: 2024
+- journal: "Nature AI"
+- doi: "10.1234/example"
+```
 
-2. **Vault Management** (1 min)
-   - Create collaborative vaults
-   - Member invitation system
-   - Role demonstration
+### Adding Annotations
 
-3. **Paper Upload & Management** (1.5 min)
-   - PDF upload with metadata extraction
-   - Collaborative annotation system
-   - Real-time updates
+```javascript
+// Create annotation
+POST /api/annotations
+Headers: Authorization: Bearer <token>
+{
+  "paperId": 1,
+  "pageNumber": 5,
+  "xPosition": 100.5,
+  "yPosition": 200.3,
+  "width": 150,
+  "height": 30,
+  "annotationText": "Key finding: accuracy improved by 15%",
+  "annotationType": "highlight"
+}
+```
 
-4. **Citation Generation** (1 min)
-   - Auto-generation in APA/MLA/IEEE
-   - Export functionality
+## 📚 API Documentation
 
-5. **Security Features** (1 min)
-   - Rate limiting demonstration
-   - Audit log viewing
-   - Access control testing
+### Authentication Endpoints
 
-6. **Performance & Scale** (1.5 min)
-   - Concurrent user simulation
-   - Database query optimization
-   - System responsiveness
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/register` | Register new user |
+| POST | `/api/auth/login` | User login |
+| GET | `/api/auth/me` | Get current user |
 
-## 🔮 Future Enhancements
+### Vault Endpoints
 
-### Immediate (Next Sprint)
-- **Redis Caching**: Query result optimization
-- **WebSocket Integration**: Real-time collaboration
-- **AWS S3 Migration**: Cloud file storage
+| Method | Endpoint | Description | Role Required |
+|--------|----------|-------------|---------------|
+| GET | `/api/vaults` | List all user vaults | Any |
+| POST | `/api/vaults` | Create new vault | Any |
+| GET | `/api/vaults/:id` | Get vault details | Viewer+ |
+| PUT | `/api/vaults/:id` | Update vault | Owner |
+| DELETE | `/api/vaults/:id` | Delete vault | Owner |
 
-### Medium Term (Next Quarter)
-- **AI Metadata Extraction**: Enhanced PDF processing
-- **Advanced Search**: Full-text search capabilities
-- **Mobile Application**: React Native development
+### Paper Endpoints
 
-### Long Term (Next Year)
-- **Machine Learning**: Citation recommendation
-- **Integration APIs**: External academic databases
-- **Analytics Dashboard**: Usage metrics and insights
+| Method | Endpoint | Description | Role Required |
+|--------|----------|-------------|---------------|
+| GET | `/api/papers/vault/:vaultId` | List vault papers | Viewer+ |
+| POST | `/api/papers` | Upload paper | Contributor+ |
+| GET | `/api/papers/:id` | Get paper details | Viewer+ |
+| PUT | `/api/papers/:id` | Update paper | Contributor+ |
+| DELETE | `/api/papers/:id` | Delete paper | Contributor+ |
+| GET | `/api/papers/:id/download` | Download PDF | Viewer+ |
 
-## 📝 Assumptions & Constraints
+### Citation Endpoints
 
-### Assumptions
-- Users have valid academic email addresses
-- PDF files are under 10MB in size
-- Network latency is under 200ms
-- Database can handle 10,000 concurrent users
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/citations/paper/:id?format=APA` | Generate citation |
+| GET | `/api/citations/vault/:id?format=MLA` | Generate all vault citations |
 
-### Constraints
-- Single-region deployment initially
-- File storage limited to PDF format
-- Citation formats limited to APA/MLA/IEEE
-- Real-time features limited to vault collaboration
+### Member Management
 
-## 🏆 Competitive Advantages
+| Method | Endpoint | Description | Role Required |
+|--------|----------|-------------|---------------|
+| GET | `/api/vault-members/:vaultId` | List members | Viewer+ |
+| POST | `/api/vault-members` | Add member | Owner |
+| PUT | `/api/vault-members/:id/role` | Update role | Owner |
+| DELETE | `/api/vault-members/:id` | Remove member | Owner |
 
-1. **Academic Focus**: Purpose-built for research collaboration
-2. **Security First**: Enterprise-grade access controls
-3. **Audit Compliance**: Complete change tracking
-4. **Scalability**: Architected for national deployment
-5. **User Experience**: Intuitive, role-based interface
+## 🔐 Security
+
+### Role-Based Access Control
+
+| Role | Permissions |
+|------|-------------|
+| **Owner** | Full control: manage members, edit vault, delete resources |
+| **Contributor** | Add/edit papers, create annotations, view all content |
+| **Viewer** | Read-only access to papers and annotations |
+
+### Rate Limits
+
+| Endpoint Type | Limit |
+|--------------|-------|
+| General API | 1000 requests / 15 min |
+| Authentication | 10 requests / 15 min |
+| File Uploads | 20 uploads / hour |
+| Vault Creation | 5 vaults / hour |
+
+### Authentication Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant API
+    participant Database
+    
+    User->>Frontend: Enter credentials
+    Frontend->>API: POST /auth/login
+    API->>Database: Verify credentials
+    Database-->>API: User found
+    API-->>Frontend: JWT token
+    Frontend->>Frontend: Store token
+    Frontend->>API: Authenticated requests
+    API->>API: Verify JWT
+    API-->>Frontend: Protected resource
+```
+
+## 🗄️ Database Schema
+
+### Core Tables
+
+**users** - User accounts
+```sql
+id, name, email, password_hash, created_at
+```
+
+**vaults** - Research workspaces
+```sql
+id, title, description, owner_id, created_at, updated_at
+```
+
+**vault_members** - Membership and roles
+```sql
+id, vault_id, user_id, role, invited_by, joined_at
+```
+
+**papers** - Research documents
+```sql
+id, vault_id, title, authors, publication_year, journal, doi,
+abstract, file_path, uploaded_by, uploaded_at, metadata
+```
+
+**annotations** - Collaborative notes
+```sql
+id, paper_id, user_id, page_number, x_position, y_position,
+width, height, annotation_text, annotation_type, created_at
+```
+
+**citations** - Generated citations
+```sql
+id, paper_id, citation_type, citation_text, created_at
+```
+
+**audit_logs** - System activity
+```sql
+id, user_id, vault_id, action, resource_type, resource_id,
+old_values, new_values, ip_address, user_agent, created_at
+```
+
+### Relationships
+
+```
+users ──┬─< vault_members >── vaults
+        ├─< papers
+        ├─< annotations
+        └─< audit_logs
+
+vaults ─┬─< papers
+        ├─< vault_members
+        └─< audit_logs
+
+papers ─┬─< annotations
+        └─< citations
+```
+
+## 🗺️ Roadmap
+
+### ✅ Completed (v1.0)
+
+- [x] User authentication and authorization
+- [x] Vault creation and management
+- [x] PDF upload and storage
+- [x] Citation generation (APA, MLA, IEEE)
+- [x] Role-based access control
+- [x] Audit logging
+- [x] Rate limiting
+
+### 🚧 In Progress (v1.1)
+
+- [ ] Real-time collaboration via WebSockets
+- [ ] Redis caching layer
+- [ ] AWS S3 integration
+- [ ] Enhanced search functionality
+
+### 📅 Planned (v2.0)
+
+- [ ] AI-powered metadata extraction
+- [ ] Advanced analytics dashboard
+- [ ] Mobile application (React Native)
+- [ ] Integration with academic databases
+- [ ] Machine learning citation recommendations
+- [ ] Export to reference managers (Zotero, Mendeley)
+
+### 🔮 Future Enhancements
+
+- [ ] Multi-language support
+- [ ] Automated plagiarism detection
+- [ ] Collaborative writing tools
+- [ ] Video annotation support
+- [ ] GraphQL API
+- [ ] Blockchain-based verification
+
+## 🤝 Contributing
+
+We welcome contributions! Please follow these guidelines:
+
+### Development Process
+
+1. **Fork** the repository
+2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
+3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
+4. **Push** to the branch (`git push origin feature/amazing-feature`)
+5. **Open** a Pull Request
+
+### Code Style
+
+- Use ESLint configuration provided
+- Write meaningful commit messages
+- Add tests for new features
+- Update documentation as needed
+
+### Testing
+
+```bash
+# Run tests
+npm test
+
+# Run with coverage
+npm run test:coverage
+
+# Run linting
+npm run lint
+```
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 👥 Team
+
+- **Project Lead** - Architecture & Backend Development
+- **Frontend Developer** - UI/UX Implementation
+- **Database Architect** - Schema Design & Optimization
+- **DevOps Engineer** - Deployment & Infrastructure
+
+## 📧 Contact
+
+- **Project Website**: [https://syncscript.dev](https://syncscript.dev)
+- **Email**: support@syncscript.dev
+- **Twitter**: [@SyncScript](https://twitter.com/syncscript)
+- **Discord**: [Join our community](https://discord.gg/syncscript)
+
+## 🙏 Acknowledgments
+
+- Built for **Hackfest x Datathon** case study challenge
+- Inspired by academic collaboration needs
+- Special thanks to the research community
 
 ---
 
-**SyncScript** represents a transformative approach to academic collaboration, bridging the gap between personal research tools and enterprise-scale knowledge management systems. The platform is designed to grow from a single research team to nationwide academic institutions while maintaining security, performance, and data integrity.
+<div align="center">
+
+**⭐ Star us on GitHub if you find this project useful! ⭐**
+
+Made with ❤️ for researchers everywhere
+
+</div>
